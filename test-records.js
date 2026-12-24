@@ -18,5 +18,13 @@ assert.equal(go('add', run('run-path', '/home/me/x.gguf', [1], 1), '--kind', 'lo
 const board = fs.readFileSync(tmp + '/b.md', 'utf8');
 assert(!/secret-host/.test(board + fs.readFileSync(tmp + '/r.jsonl', 'utf8')), 'server address stays private');
 assert(/\| better \| local \| 80\.0 ± [\d.]+ \| -10\.0 \|/.test(board));
+// With no frontier model under the same settings, the gap falls back to an app snapshot and says so.
+fs.rmSync(tmp + '/r.jsonl');
+assert.equal(go('add', tmp + '/run-old', '--kind', 'local').status, 0);
+assert(/\| old \| local \| 50\.0 ± [\d.]+ \|  \|/.test(fs.readFileSync(tmp + '/b.md', 'utf8')));
+assert.equal(go('add', run('run-app', 'snap', [95], 90, { temperature: 'app', 'max-tokens': 'app' }), '--kind', 'frontier', '--app', 'Chat').status, 0);
+const b2 = fs.readFileSync(tmp + '/b.md', 'utf8');
+assert(/\| old \| local \| 50\.0 ± [\d.]+ \| -45\.0\* \|/.test(b2) && /app snapshots/.test(b2) && /\| Chat \|/.test(b2));
+assert.equal(go('compare', '--current', 'old', '--candidate', 'snap').status, 2);
 fs.rmSync(tmp, { recursive: true });
 console.log('records: all checks passed');

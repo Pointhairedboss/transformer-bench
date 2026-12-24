@@ -34,6 +34,16 @@ Grade one saved answer with `node grade.js answer.html`.
 | art | 10 | an SVG that is not the diagram, with enough shapes and colours |
 | page | 10 | no script errors, fits a phone |
 
+## Add a frontier model by hand
+
+1. Start a new chat and paste `prompt.txt` exactly. Turn off memory and custom instructions if you can.
+2. Save the first answer as an `.html` file. No follow-ups, fixes or retries, and keep bad answers too.
+3. Repeat in at least three new chats, then grade them together:
+
+       node snapshot.js --model "Model name and version" --app "App name" --internet yes a1.html a2.html a3.html
+
+This grades the answers, records them and rebuilds the leaderboard. Snapshots are labelled as app results because apps can add search, tools and hidden instructions. Local models show their gap to the best snapshot, marked `*`.
+
 ## Record and compare
 
     node records.js add runs/<run> --kind local --quant Q4_K_M --hardware "RTX 4090"
