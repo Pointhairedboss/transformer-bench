@@ -1,12 +1,18 @@
-// node run.js --models a,b [--n 5] [--base-url http://localhost:11434/v1] [--temperature 0.7|default] [--max-tokens 16000] [--internet no|yes|unknown]
+// node run.js --models a,b [--n 5] [--base-url http://localhost:11434/v1] [--temperature default|0.7] [--max-tokens 24000] [--internet no|yes|unknown]
+//   [--thinking default|on|off --extra '{"json":"added to the request"}'] [--context 32768]
+// --thinking and --context only label the run; --extra is what actually switches thinking, and differs by server.
 // --internet only labels the run. It gives a model no access and never changes the prompt.
 // Any OpenAI-compatible chat endpoint. The key, if one is needed, is read from EVAL_API_KEY.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { parseArgs } = require('util');
 const { grade, CHECKS, VERSION } = require('./grade');
 const { values: a } = parseArgs({ options: { models: { type: 'string' }, n: { type: 'string', default: '5' }, 'base-url': { type: 'string', default: 'http://localhost:11434/v1' },
-  temperature: { type: 'string', default: '0.7' }, 'max-tokens': { type: 'string', default: '16000' }, out: { type: 'string' },
-  internet: { type: 'string', default: 'unknown' } } });
+  temperature: { type: 'string', default: 'default' }, 'max-tokens': { type: 'string', default: '24000' }, out: { type: 'string' },
+  internet: { type: 'string', default: 'unknown' }, thinking: { type: 'string', default: 'default' }, extra: { type: 'string', default: '{}' }, context: { type: 'string', default: 'unknown' } } });
+if (!['default', 'on', 'off'].includes(a.thinking)) { console.error('--thinking must be default, on or off'); process.exit(2); }
+if (a.thinking !== 'default' && a.extra === '{}') { console.error('--thinking on or off needs --extra with the setting this server uses'); process.exit(2); }
+const extra = JSON.parse(a.extra);
+if (['model', 'messages', 'seed', 'stream', 'temperature', 'max_tokens', 'tools'].some(k => k in extra)) { console.error('--extra cannot change the test itself'); process.exit(2); }
 if (!['no', 'yes', 'unknown'].includes(a.internet)) { console.error('--internet must be no, yes or unknown'); process.exit(2); }
 if (!a.models) { console.error('--models is required'); process.exit(2); }
 const prompt = fs.readFileSync(path.join(__dirname, 'prompt.txt'), 'utf8').trim();
@@ -17,16 +23,17 @@ const sd = x => x.length < 2 ? 0 : Math.sqrt(x.reduce((s, v) => s + (v - mean(x)
 
 async function ask(model, seed) {
   const t0 = Date.now();
-  const r = await fetch(a['base-url'].replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(20 * 60e3),
+  const r = await fetch(a['base-url'].replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(60 * 60e3),
     headers: { 'content-type': 'application/json', ...(process.env.EVAL_API_KEY && { authorization: `Bearer ${process.env.EVAL_API_KEY}` }) },
-    body: JSON.stringify({ model, seed, stream: true, stream_options: { include_usage: true }, ...(a.temperature !== 'default' && { temperature: +a.temperature }), max_tokens: +a['max-tokens'], messages: [{ role: 'user', content: prompt }] }) });
+    body: JSON.stringify({ ...extra, model, seed, stream: true, stream_options: { include_usage: true }, ...(a.temperature !== 'default' && { temperature: +a.temperature }), max_tokens: +a['max-tokens'], messages: [{ role: 'user', content: prompt }] }) });
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
   // Streamed, because Node drops a connection that stays silent for five minutes, and to time the first token.
-  let text = '', finish = null, tokens = null, calls = 0, first = null, buf = '';
+  let text = '', finish = null, tokens = null, calls = 0, first = null, buf = '', thought = 0;
   const take = j => {
     if (j.error) throw new Error('server: ' + (j.error.message || JSON.stringify(j.error)).slice(0, 200));
     const c = j.choices?.[0], m = c?.delta || c?.message || {};
     if (first === null && (m.content || m.reasoning_content || m.reasoning)) first = (Date.now() - t0) / 1000;
+    thought += (m.reasoning_content || m.reasoning || '').length;
     text += m.content || ''; calls += m.tool_calls?.length || 0;
     finish = c?.finish_reason || finish; tokens = j.usage?.completion_tokens ?? tokens;
   };
@@ -41,7 +48,8 @@ async function ask(model, seed) {
   }
   if (calls && !text.trim()) throw new Error('model asked for a tool instead of answering; this runner has no tools');
   const seconds = (Date.now() - t0) / 1000;
-  return { text, finish, tokens, tool_calls: calls, seconds, first_token_seconds: first === null ? null : +first.toFixed(2),
+  const thinking_chars = thought + [...text.matchAll(/<think>([\s\S]*?)(<\/think>|$)/gi)].reduce((n, m) => n + m[1].length, 0);
+  return { text, thinking_chars, finish, tokens, tool_calls: calls, seconds, first_token_seconds: first === null ? null : +first.toFixed(2),
     tokens_per_second: tokens && first !== null && seconds > first ? +(tokens / (seconds - first)).toFixed(1) : null };
 }
 
@@ -50,11 +58,11 @@ async function ask(model, seed) {
   const rows = [];
   for (const model of a.models.split(',').map(s => s.trim()).filter(Boolean)) for (let i = 0; i < +a.n; i++) {
     const name = `${model.replace(/[^\w.-]+/g, '_')}-${i}`;
-    let row = { model, sample: i, name, internet: a.internet };
+    let row = { model, sample: i, name, internet: a.internet, thinking: a.thinking, context: a.context };
     try {
       const r = await ask(model, i);
       fs.writeFileSync(path.join(out, name + '.txt'), r.text);
-      row = { ...row, seconds: r.seconds, first_token_seconds: r.first_token_seconds, tokens_per_second: r.tokens_per_second, finish: r.finish, tokens: r.tokens, tool_calls: r.tool_calls, ...await grade(r.text, path.join(out, name + '.png')) };
+      row = { ...row, seconds: r.seconds, first_token_seconds: r.first_token_seconds, tokens_per_second: r.tokens_per_second, finish: r.finish, tokens: r.tokens, tool_calls: r.tool_calls, thinking_chars: r.thinking_chars, ...await grade(r.text, path.join(out, name + '.png')) };
     } catch (e) { row.error = String(e.message); } // endpoint failure: reported, never scored as a model failure
     rows.push(row);
     fs.appendFileSync(path.join(out, 'results.jsonl'), JSON.stringify(row) + '\n');

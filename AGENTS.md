@@ -55,7 +55,8 @@ Save `runs/manifest.json` (git ignores it), with one entry per model:
 - If two names share a digest, test one and note the other.
 - Skip a model already in `results/records.jsonl` with the same name, revision, quantisation, hardware, grader version and settings, unless asked to repeat it. If its revision is unknown, ask.
 - Set `internet` to `no` only if you confirmed the server adds no search or tools. Otherwise use `unknown`.
-- A context length below about 8,000 tokens may cut answers short. Do not change it; note it.
+- Skip a model whose context length is below 25,000 tokens, and tell the user to raise it to 32,768. If it is unknown, run the model and note it.
+- Note whether the model can think, its default mode, and any context cache compression. Do not change them on the server.
 
 Show the user the list and the skips before a long session. Continue without waiting if they asked for an unattended run.
 
@@ -63,19 +64,29 @@ Show the user the list and the skips before a long session. Continue without wai
 
 First make one trial, to catch a broken endpoint cheaply:
 
-    node run.js --models "<id>" --n 1 --temperature default --internet <no|yes|unknown> --base-url <base_url> --out runs/trial-<short-name>
+    node run.js --models "<id>" --n 1 --internet <no|yes|unknown> --base-url <base_url> --out runs/trial-<short-name>
 
 The trial is never recorded, whatever it scores. It also loads the model, so loading time does not distort the real run. If the request itself fails, record nothing, note the error and move to the next model. Then run:
 
-    node run.js --models "<id>" --n 10 --temperature default --internet <no|yes|unknown> --base-url <base_url> --out runs/<date>-<short-name>
+    node run.js --models "<id>" --n 10 --internet <no|yes|unknown> --base-url <base_url> --out runs/<date>-<short-name>
 
-Use the same `--n`, `--temperature`, `--max-tokens` and `--internet` for every model you want in one table. Each request can take up to 20 minutes, so run this in the background and check on it. If a run is interrupted, start it again with a new `--out`; do not merge partial runs.
+Add `--context <number>` if you know it. Keep the other settings at the standard in `README.md`; never tune them for one model.
+
+Test each model in its default thinking mode. Test another mode only if the user asks, as a second run. Label it with `--thinking on` or `off` and switch it with `--extra`, whose content depends on the server. These are common forms; check the server's own documentation:
+
+- Ollama and LM Studio: `--extra '{"reasoning_effort":"none"}'`
+- llama.cpp and vLLM: `--extra '{"chat_template_kwargs":{"enable_thinking":false}}'`
+
+Servers can ignore a setting they do not know. Check `thinking_chars` in the trial: if thinking is off but the number is above 0, it did not work, so do not record that run.
+
+Each request can take up to 60 minutes, so run this in the background and check on it. If a run is interrupted, start it again with a new `--out`; do not merge partial runs.
 
 ## 4. Observe
 
 Read `summary.json` and `results.jsonl`, and look at every screenshot. Each line of `results.jsonl` holds:
 
 - `seconds`, `first_token_seconds`, `tokens`, `tokens_per_second`. The first token counts thinking, so also watch how long the visible answer took.
+- `thinking_chars`: how much visible thinking there was. Some servers hide it, so 0 does not prove there was none.
 - `finish`: `length` means the answer was cut off.
 - `checks`: each check from 0 to 1. `facts`: what the grader found, including script errors and the paragraph.
 - `error`: a failed request. This is a server problem, not a model score.

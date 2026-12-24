@@ -44,6 +44,23 @@ Grade one saved answer with `node grade.js answer.html`.
 
 This grades the answers, records them and rebuilds the leaderboard. Snapshots are labelled as app results because apps can add search, tools and hidden instructions. Local models show their gap to the best snapshot, marked `*`.
 
+## Standard settings
+
+These are the defaults in `run.js`. Change one and the result goes in a different table.
+
+| Setting | Standard | Why |
+|---|---|---|
+| Prompt | `prompt.txt` alone, no system prompt | Same task for everyone |
+| Output limit | 24,000 tokens, thinking included | Room to think and still finish the page. Running out is a result, shown as "Cut off" |
+| Context window | 32,768 tokens or more | Must hold the prompt and the whole output |
+| Sampling | The server's own defaults for the model | One forced temperature suits some models and harms others |
+| Thinking | The model's default | Another mode is a separate entry, such as "Model (thinking off)" |
+| Runs | 10 | Needed to tell models apart |
+
+Context cache: its size only matters if it is too small for the window above. Compressing it (such as `q8_0` or `q4_0`) can change answers, so record it with the quantisation, such as `--quant "Q4_K_M, q8 cache"`. Reusing a cached prompt changes only the time to first token, and the prompt is short.
+
+Scores can be compared across machines. Speeds can be compared only on the same hardware and server.
+
 ## Record and compare
 
     node records.js add runs/<run> --kind local --quant Q4_K_M --hardware "RTX 4090"
@@ -54,7 +71,7 @@ This grades the answers, records them and rebuilds the leaderboard. Snapshots ar
 `compare` needs at least 10 runs of each model with identical settings. It exits 0 to upgrade, 10 to keep the current model, 11 when the evidence is unclear and 2 when the two cannot be compared. It never deploys anything.
 One prompt is not enough reason to replace a model. Treat an upgrade result as a pass into wider private tests, not as the final say.
 
-Some hosted models reject a set temperature. Use `--temperature default` to leave it out, for every model you want in the same table.
+Some hosted models reject a set temperature. The standard settings leave it out.
 
 ## Internet access
 

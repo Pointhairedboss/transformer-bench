@@ -28,13 +28,15 @@ function add() {
   if (a.as && names.length > 1) die('--as needs --model when a run holds several models');
   const old = load(), id = path.basename(path.resolve(run)), fresh = [];
   for (const m of names) {
-    const name = a.as || m, ok = rows.filter(r => r.model === m && !r.error);
+    const ok = rows.filter(r => r.model === m && !r.error), set = ok[0]?.thinking || 'default';
+    const name = (a.as || m) + (set === 'default' ? '' : ` (thinking ${set})`); // each mode is its own entry
     if (/^[/~.]|\\|\.gguf$/i.test(name)) die(`"${name}" looks like a file path. Give a public name with --model and --as.`);
     if (!ok.length) { console.error(`skipped ${name}: no graded answers`); continue; }
     if (old.some(r => r.run === id && r.model === name)) die(`${name} from ${id} is already recorded`);
     // Chosen fields only: the server address and local paths in summary.json stay private.
     fresh.push({ date: fs.statSync(path.join(run, 'summary.json')).mtime.toISOString().slice(0, 10), run: id, model: name, kind: a.kind,
-      app: a.app, quant: a.quant, hardware: a.hardware, revision: a.revision, internet: ok[0].internet, temperature: sum.settings.temperature, max_tokens: sum.settings['max-tokens'],
+      app: a.app, quant: a.quant, hardware: a.hardware, revision: a.revision, internet: ok[0].internet, context: ok[0].context, extra: sum.settings.extra === '{}' ? undefined : sum.settings.extra,
+      thinking_seen: ok[0].thinking_chars == null ? undefined : ok.filter(r => r.thinking_chars > 0).length, temperature: sum.settings.temperature, max_tokens: sum.settings['max-tokens'],
       grader: sum.grader, prompt_sha256: sum.prompt_sha256, errors: rows.filter(r => r.model === m && r.error).length,
       build: ok.map(r => r.build_score), facts: ok.map(r => r.facts_score), 
       seconds: median(ok.map(r => r.seconds)), first_token_seconds: median(ok.map(r => r.first_token_seconds)), tokens_per_second: median(ok.map(r => r.tokens_per_second)), cut_off: ok.filter(r => r.finish === 'length').length });
@@ -55,7 +57,7 @@ function board() {
     const top = own || latest(all.filter(r => r.kind === 'frontier' && r.temperature === 'app' && r.grader === r0.grader && r.prompt_sha256 === r0.prompt_sha256)).sort((x, y) => mean(y.build) - mean(x.build))[0];
     md += `\n## Grader ${esc(r0.grader)}, internet: ${esc(r0.internet)}, ${r0.temperature === 'app' ? 'app snapshots' : `temperature ${esc(r0.temperature)}, up to ${esc(r0.max_tokens)} tokens`}, prompt ${esc(r0.prompt_sha256).slice(0, 8)}\n\n`
       + '| Model | Kind | Build | Gap to best frontier | Facts | Runs | Errors | Cut off | Seconds | Tokens/s | Details | Date |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n'
-      + rows.map(r => `| ${esc(r.model)} | ${r.kind} | ${cell(r.build)} | ${top && r.kind === 'local' ? (mean(r.build) - mean(top.build)).toFixed(1) + (own ? '' : '*') : ''} | ${cell(r.facts)} | ${r.build.length} | ${r.errors} | ${r.cut_off ?? ''} | ${r.seconds ?? ''} | ${r.tokens_per_second ?? ''} | ${esc([r.app, r.quant, r.hardware, r.revision].filter(Boolean).join(', '))} | ${r.date} |`).join('\n') + '\n';
+      + rows.map(r => `| ${esc(r.model)} | ${r.kind} | ${cell(r.build)} | ${top && r.kind === 'local' ? (mean(r.build) - mean(top.build)).toFixed(1) + (own ? '' : '*') : ''} | ${cell(r.facts)} | ${r.build.length} | ${r.errors} | ${r.cut_off ?? ''} | ${r.seconds ?? ''} | ${r.tokens_per_second ?? ''} | ${esc([r.app, r.thinking_seen == null ? '' : `thinking seen in ${r.thinking_seen} of ${r.build.length}`, r.context && r.context !== 'unknown' ? `context ${r.context}` : '', r.quant, r.hardware, r.revision].filter(Boolean).join(', '))} | ${r.date} |`).join('\n') + '\n';
   }
   fs.writeFileSync(BOARD, md);
 }
