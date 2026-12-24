@@ -16,25 +16,45 @@ const mean = x => x.reduce((s, v) => s + v, 0) / x.length;
 const sd = x => x.length < 2 ? 0 : Math.sqrt(x.reduce((s, v) => s + (v - mean(x)) ** 2, 0) / (x.length - 1));
 
 async function ask(model, seed) {
+  const t0 = Date.now();
   const r = await fetch(a['base-url'].replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(20 * 60e3),
     headers: { 'content-type': 'application/json', ...(process.env.EVAL_API_KEY && { authorization: `Bearer ${process.env.EVAL_API_KEY}` }) },
-    body: JSON.stringify({ model, seed, ...(a.temperature !== 'default' && { temperature: +a.temperature }), max_tokens: +a['max-tokens'], messages: [{ role: 'user', content: prompt }] }) });
+    body: JSON.stringify({ model, seed, stream: true, stream_options: { include_usage: true }, ...(a.temperature !== 'default' && { temperature: +a.temperature }), max_tokens: +a['max-tokens'], messages: [{ role: 'user', content: prompt }] }) });
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  const j = await r.json(), calls = j.choices[0].message.tool_calls?.length || 0;
-  if (calls && !(j.choices[0].message.content || '').trim()) throw new Error('model asked for a tool instead of answering; this runner has no tools');
-  return { text: j.choices[0].message.content || '', finish: j.choices[0].finish_reason, tokens: j.usage?.completion_tokens ?? null, tool_calls: calls };
+  // Streamed, because Node drops a connection that stays silent for five minutes, and to time the first token.
+  let text = '', finish = null, tokens = null, calls = 0, first = null, buf = '';
+  const take = j => {
+    if (j.error) throw new Error('server: ' + (j.error.message || JSON.stringify(j.error)).slice(0, 200));
+    const c = j.choices?.[0], m = c?.delta || c?.message || {};
+    if (first === null && (m.content || m.reasoning_content || m.reasoning)) first = (Date.now() - t0) / 1000;
+    text += m.content || ''; calls += m.tool_calls?.length || 0;
+    finish = c?.finish_reason || finish; tokens = j.usage?.completion_tokens ?? tokens;
+  };
+  const streamed = /event-stream/.test(r.headers.get('content-type') || '');
+  if (!streamed) { take(await r.json()); first = null; } // the server ignored the request to stream
+  else {
+    const line = l => { const d = l.match(/^data:\s*(.*)$/)?.[1]?.trim(); if (d && d !== '[DONE]') take(JSON.parse(d)); };
+    const dec = new TextDecoder();
+    for await (const chunk of r.body) { buf += dec.decode(chunk, { stream: true }); const ls = buf.split(/\r?\n/); buf = ls.pop(); ls.forEach(line); }
+    line(buf);
+    if (!finish) throw new Error('the stream ended before the answer was finished');
+  }
+  if (calls && !text.trim()) throw new Error('model asked for a tool instead of answering; this runner has no tools');
+  const seconds = (Date.now() - t0) / 1000;
+  return { text, finish, tokens, tool_calls: calls, seconds, first_token_seconds: first === null ? null : +first.toFixed(2),
+    tokens_per_second: tokens && first !== null && seconds > first ? +(tokens / (seconds - first)).toFixed(1) : null };
 }
 
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const rows = [];
   for (const model of a.models.split(',').map(s => s.trim()).filter(Boolean)) for (let i = 0; i < +a.n; i++) {
-    const name = `${model.replace(/[^\w.-]+/g, '_')}-${i}`, t0 = Date.now();
+    const name = `${model.replace(/[^\w.-]+/g, '_')}-${i}`;
     let row = { model, sample: i, name, internet: a.internet };
     try {
       const r = await ask(model, i);
       fs.writeFileSync(path.join(out, name + '.txt'), r.text);
-      row = { ...row, seconds: (Date.now() - t0) / 1000, finish: r.finish, tokens: r.tokens, tool_calls: r.tool_calls, ...await grade(r.text, path.join(out, name + '.png')) };
+      row = { ...row, seconds: r.seconds, first_token_seconds: r.first_token_seconds, tokens_per_second: r.tokens_per_second, finish: r.finish, tokens: r.tokens, tool_calls: r.tool_calls, ...await grade(r.text, path.join(out, name + '.png')) };
     } catch (e) { row.error = String(e.message); } // endpoint failure: reported, never scored as a model failure
     rows.push(row);
     fs.appendFileSync(path.join(out, 'results.jsonl'), JSON.stringify(row) + '\n');

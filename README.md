@@ -1,6 +1,6 @@
 # Transformer page benchmark
 
-Can the local models I can run today match the frontier ones? This benchmark records both, over time. See [LEADERBOARD.md](LEADERBOARD.md).
+Can the local models I can run today match the frontier ones? This benchmark records both, over time. See [LEADERBOARD.md](LEADERBOARD.md). Agents running it should follow [AGENTS.md](AGENTS.md).
 
 One prompt (`prompt.txt`, kept verbatim, typos included) that tests recall, length control, HTML, Mermaid and SVG together.
 

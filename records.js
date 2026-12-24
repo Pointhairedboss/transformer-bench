@@ -14,6 +14,7 @@ const die = m => { console.error(m); process.exit(2); };
 const load = () => fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
 const mean = x => x.reduce((t, v) => t + v, 0) / x.length;
 const se2 = x => x.length < 2 ? 0 : x.reduce((t, v) => t + (v - mean(x)) ** 2, 0) / (x.length - 1) / x.length;
+const median = x => { const v = x.filter(n => n != null).sort((p, q) => p - q), h = v.length >> 1; return v.length ? +(v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2).toFixed(1) : undefined; };
 const margin = x => 2 * Math.sqrt(se2(x)); // about 95%
 const conditions = r => [r.grader, r.prompt_sha256, r.internet, r.temperature, r.max_tokens].join('|');
 const latest = rows => [...new Map(rows.map(r => [r.model, r])).values()]; // the file is in the order added
@@ -35,7 +36,8 @@ function add() {
     fresh.push({ date: fs.statSync(path.join(run, 'summary.json')).mtime.toISOString().slice(0, 10), run: id, model: name, kind: a.kind,
       app: a.app, quant: a.quant, hardware: a.hardware, revision: a.revision, internet: ok[0].internet, temperature: sum.settings.temperature, max_tokens: sum.settings['max-tokens'],
       grader: sum.grader, prompt_sha256: sum.prompt_sha256, errors: rows.filter(r => r.model === m && r.error).length,
-      build: ok.map(r => r.build_score), facts: ok.map(r => r.facts_score), seconds: ok.every(r => r.seconds != null) ? +mean(ok.map(r => r.seconds)).toFixed(1) : undefined });
+      build: ok.map(r => r.build_score), facts: ok.map(r => r.facts_score), 
+      seconds: median(ok.map(r => r.seconds)), first_token_seconds: median(ok.map(r => r.first_token_seconds)), tokens_per_second: median(ok.map(r => r.tokens_per_second)), cut_off: ok.filter(r => r.finish === 'length').length });
   }
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
   for (const r of fresh) { fs.appendFileSync(FILE, JSON.stringify(r) + '\n'); console.log('recorded', r.model); }
@@ -52,8 +54,8 @@ function board() {
     const own = rows.find(r => r.kind === 'frontier');
     const top = own || latest(all.filter(r => r.kind === 'frontier' && r.temperature === 'app' && r.grader === r0.grader && r.prompt_sha256 === r0.prompt_sha256)).sort((x, y) => mean(y.build) - mean(x.build))[0];
     md += `\n## Grader ${esc(r0.grader)}, internet: ${esc(r0.internet)}, ${r0.temperature === 'app' ? 'app snapshots' : `temperature ${esc(r0.temperature)}, up to ${esc(r0.max_tokens)} tokens`}, prompt ${esc(r0.prompt_sha256).slice(0, 8)}\n\n`
-      + '| Model | Kind | Build | Gap to best frontier | Facts | Runs | Errors | Details | Date |\n|---|---|---|---|---|---|---|---|---|\n'
-      + rows.map(r => `| ${esc(r.model)} | ${r.kind} | ${cell(r.build)} | ${top && r.kind === 'local' ? (mean(r.build) - mean(top.build)).toFixed(1) + (own ? '' : '*') : ''} | ${cell(r.facts)} | ${r.build.length} | ${r.errors} | ${esc([r.app, r.quant, r.hardware, r.revision].filter(Boolean).join(', '))} | ${r.date} |`).join('\n') + '\n';
+      + '| Model | Kind | Build | Gap to best frontier | Facts | Runs | Errors | Cut off | Seconds | Tokens/s | Details | Date |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n'
+      + rows.map(r => `| ${esc(r.model)} | ${r.kind} | ${cell(r.build)} | ${top && r.kind === 'local' ? (mean(r.build) - mean(top.build)).toFixed(1) + (own ? '' : '*') : ''} | ${cell(r.facts)} | ${r.build.length} | ${r.errors} | ${r.cut_off ?? ''} | ${r.seconds ?? ''} | ${r.tokens_per_second ?? ''} | ${esc([r.app, r.quant, r.hardware, r.revision].filter(Boolean).join(', '))} | ${r.date} |`).join('\n') + '\n';
   }
   fs.writeFileSync(BOARD, md);
 }

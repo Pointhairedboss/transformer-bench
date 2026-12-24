@@ -6,6 +6,6 @@ Build and facts are out of 100. ± is roughly a 95% margin, and only covers repe
 
 ## Grader 1.1.0, internet: yes, app snapshots, prompt 0fae209b
 
-| Model | Kind | Build | Gap to best frontier | Facts | Runs | Errors | Details | Date |
-|---|---|---|---|---|---|---|---|---|
-| Claude (24 Dec 2026) | frontier | 100.0 |  | 100.0 | 1 | 0 | Claude Code; checked and fixed its own page; grader was built from this answer | 2026-12-24 |
+| Model | Kind | Build | Gap to best frontier | Facts | Runs | Errors | Cut off | Seconds | Tokens/s | Details | Date |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Claude (24 Dec 2026) | frontier | 100.0 |  | 100.0 | 1 | 0 |  |  |  | Claude Code; checked and fixed its own page; grader was built from this answer | 2026-12-24 |
