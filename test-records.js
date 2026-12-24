@@ -1,0 +1,22 @@
+const fs = require('fs'), os = require('os'), path = require('path'), assert = require('assert');
+const { spawnSync } = require('child_process');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-'));
+const env = { ...process.env, BENCH_RECORDS: tmp + '/r.jsonl', BENCH_BOARD: tmp + '/b.md' };
+const go = (...x) => spawnSync('node', [__dirname + '/records.js', ...x], { env, encoding: 'utf8' });
+const run = (id, model, build, facts, extra = {}) => { const d = path.join(tmp, id); fs.mkdirSync(d);
+  fs.writeFileSync(d + '/summary.json', JSON.stringify({ grader: '1', prompt_sha256: 'abcdef1234', settings: { temperature: '0.7', 'max-tokens': '9', 'base-url': 'http://secret-host/v1', ...extra } }));
+  fs.writeFileSync(d + '/results.jsonl', build.map((b, i) => JSON.stringify({ model, internet: 'no', build_score: b, facts_score: facts, seconds: 1, name: i })).join('\n')); return d; };
+const around = (m, n = 10) => Array.from({ length: n }, (_, i) => m + (i % 2 ? 2 : -2));
+const cmp = c => go('compare', '--current', 'old', '--candidate', c).status;
+for (const [m, b, f, x] of [['old', around(50), 60], ['better', around(80), 60], ['worse', around(30), 60], ['close', around(54), 60], ['forgetful', around(80), 20], ['few', around(80, 3), 60], ['other', around(80), 60, { temperature: '0' }]])
+  assert.equal(go('add', run('run-' + m, m, b, f, x), '--kind', 'local').status, 0);
+assert.equal(go('add', run('run-top', 'top', around(90), 90), '--kind', 'frontier').status, 0);
+assert.equal(cmp('better'), 0); assert.equal(cmp('worse'), 10); assert.equal(cmp('close'), 11);
+assert.equal(cmp('forgetful'), 10); assert.equal(cmp('few'), 11); assert.equal(cmp('other'), 2); assert.equal(cmp('missing'), 2);
+assert.equal(go('add', tmp + '/run-old', '--kind', 'local').status, 2, 'duplicate refused');
+assert.equal(go('add', run('run-path', '/home/me/x.gguf', [1], 1), '--kind', 'local').status, 2, 'path refused');
+const board = fs.readFileSync(tmp + '/b.md', 'utf8');
+assert(!/secret-host/.test(board + fs.readFileSync(tmp + '/r.jsonl', 'utf8')), 'server address stays private');
+assert(/\| better \| local \| 80\.0 ± [\d.]+ \| -10\.0 \|/.test(board));
+fs.rmSync(tmp, { recursive: true });
+console.log('records: all checks passed');

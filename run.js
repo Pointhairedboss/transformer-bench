@@ -1,4 +1,4 @@
-// node run.js --models a,b [--n 5] [--base-url http://localhost:11434/v1] [--temperature 0.7] [--max-tokens 16000] [--internet no|yes|unknown]
+// node run.js --models a,b [--n 5] [--base-url http://localhost:11434/v1] [--temperature 0.7|default] [--max-tokens 16000] [--internet no|yes|unknown]
 // --internet only labels the run. It gives a model no access and never changes the prompt.
 // Any OpenAI-compatible chat endpoint. The key, if one is needed, is read from EVAL_API_KEY.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -18,7 +18,7 @@ const sd = x => x.length < 2 ? 0 : Math.sqrt(x.reduce((s, v) => s + (v - mean(x)
 async function ask(model, seed) {
   const r = await fetch(a['base-url'].replace(/\/$/, '') + '/chat/completions', { method: 'POST', signal: AbortSignal.timeout(20 * 60e3),
     headers: { 'content-type': 'application/json', ...(process.env.EVAL_API_KEY && { authorization: `Bearer ${process.env.EVAL_API_KEY}` }) },
-    body: JSON.stringify({ model, seed, temperature: +a.temperature, max_tokens: +a['max-tokens'], messages: [{ role: 'user', content: prompt }] }) });
+    body: JSON.stringify({ model, seed, ...(a.temperature !== 'default' && { temperature: +a.temperature }), max_tokens: +a['max-tokens'], messages: [{ role: 'user', content: prompt }] }) });
   if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const j = await r.json(), calls = j.choices[0].message.tool_calls?.length || 0;
   if (calls && !(j.choices[0].message.content || '').trim()) throw new Error('model asked for a tool instead of answering; this runner has no tools');

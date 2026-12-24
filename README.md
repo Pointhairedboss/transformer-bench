@@ -1,5 +1,7 @@
 # Transformer page benchmark
 
+Can the local models I can run today match the frontier ones? This benchmark records both, over time. See [LEADERBOARD.md](LEADERBOARD.md).
+
 One prompt (`prompt.txt`, kept verbatim, typos included) that tests recall, length control, HTML, Mermaid and SVG together.
 
 ## Set up
@@ -31,6 +33,18 @@ Grade one saved answer with `node grade.js answer.html`.
 | diagram | 30 | Mermaid parses and renders, components, encoder and decoder, masking, connections |
 | art | 10 | an SVG that is not the diagram, with enough shapes and colours |
 | page | 10 | no script errors, fits a phone |
+
+## Record and compare
+
+    node records.js add runs/<run> --kind local --quant Q4_K_M --hardware "RTX 4090"
+    node records.js compare --current old-model --candidate new-model
+
+`add` appends to `results/records.jsonl` and rebuilds the leaderboard. It leaves out server addresses. The model name, hardware and other details you pass become public once pushed.
+
+`compare` needs at least 10 runs of each model with identical settings. It exits 0 to upgrade, 10 to keep the current model, 11 when the evidence is unclear and 2 when the two cannot be compared. It never deploys anything.
+One prompt is not enough reason to replace a model. Treat an upgrade result as a pass into wider private tests, not as the final say.
+
+Some hosted models reject a set temperature. Use `--temperature default` to leave it out, for every model you want in the same table.
 
 ## Internet access
 
