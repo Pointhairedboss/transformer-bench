@@ -1,0 +1,37 @@
+{
+  "read_on": "2026-12-27",
+  "rule": "Each maker's own recommended sampling for thinking mode, sent with every request. A value the maker does not give is switched off and marked as our choice.",
+  "same_for_all": { "context": 65536, "max_tokens_per_page": 64000, "first_seed": 10000, "system_prompt": "none sent" },
+  "models": {
+    "nemochonk": {
+      "model": "NemoChonk Nano 95B A7B Preview, Strata 'Ultra' file", "pages": 20,
+      "extra": { "temperature": 1.0, "top_p": 1.0, "min_p": 0.005, "reasoning_effort": "high" },
+      "sampling_source": "Model card, 'Recommended sampling', line 112", "url": "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview", "revision": "001e8a39c5a0559a4da5683056bcc5547f0a2a18",
+      "thinking_source": "Same card, line 234: set reasoning_effort explicitly to low, high or max. High is our choice: it is the level used in the trial."
+    },
+    "flash-next": {
+      "model": "Qwen3.8 Flash-Next 125B, IQ2_XS", "pages": 20,
+      "extra": { "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0, "repetition_penalty": 1.0, "reasoning_effort": "medium" },
+      "sampling_source": "Model card, thinking mode, line 340; generation_config.json agrees", "url": "https://huggingface.co/Qwen/Qwen3.8-Flash-Next", "revision": "812d96e10a0dd82b69d749e68693698cf6c36daa",
+      "thinking_source": "Same card, line 382: levels are xhigh, medium and low, xhigh by default. Medium is our choice, NOT the maker's default: it did better than xhigh in the trial (4 of 5 against 2 of 5 diagrams, with different token limits)."
+    },
+    "qwen38-27b": {
+      "model": "Qwen3.8 27B, NInfer Q4/Q5 mix", "pages": 20,
+      "extra": { "temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0, "repetition_penalty": 1.0, "reasoning_effort": "medium" },
+      "sampling_source": "Model card, thinking mode, line 252; generation_config.json agrees", "url": "https://huggingface.co/Qwen/Qwen3.8-27B", "revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+      "thinking_source": "Same card, line 300: levels are xhigh, medium and low, xhigh by default. Medium is our choice, NOT the maker's default: it is the level the prompts were tuned on."
+    },
+    "hy4-flash": {
+      "model": "Hy4 Flash, Strata SQ-64", "pages": 5,
+      "extra": { "temperature": 0.9, "top_p": 1.0, "reasoning_effort": "high" },
+      "sampling_source": "Model card, 'Recommended sampling parameters', line 244; generation_config.json agrees and gives top_k -1 (off)", "url": "https://huggingface.co/tencent/Hy4-flash", "revision": "2c4299ecfbd53930f020d0ce4068d6682bf6e41d",
+      "thinking_source": "Same card, line 242: high is the default."
+    },
+    "nemotron-bolt": {
+      "model": "Nemotron 3.5 Bolt 74B A9B, IQ2_XXS", "pages": 5,
+      "extra": { "temperature": 1.0, "top_p": 0.95, "top_k": 0, "min_p": 0.0, "chat_template_kwargs": { "enable_thinking": true } },
+      "sampling_source": "GGUF model card, 'Recommended Sampling', line 66. The card gives no top_k or min_p, so both are switched off (our choice); llama.cpp would otherwise add top_k 40 and min_p 0.05, as it did in the trial.", "url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Bolt-74B-A9B-24GB-GGUF", "revision": "e0fecb69cb3e5e4c5e8a056fa2aec98c78e91246",
+      "thinking_source": "Same card, line 471: thinking is switched by enable_thinking. On is our choice."
+    }
+  }
+}
