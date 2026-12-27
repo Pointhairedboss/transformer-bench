@@ -1,4 +1,16 @@
-# Instructions for the agent running this benchmark
+# Instructions for agents
+
+There are two tests here. **Unless the user asks for the one-shot test, run the 20-page benchmark in [README.md](README.md):**
+
+- Use `node bench.js run`. Never edit `prompt.txt` or a file listed in `benchmark/LOCK.sha256`.
+- Take sampling settings from the maker's own model card, and record the link. Say which values are your own choice.
+- Write a prediction before the run. Report every page, including lost and repaired ones.
+- Before publishing, mark the diagrams by hand with `node bench.js blind` and `score`. Write every verdict before you open `KEY.json`, and list close calls.
+- Run one model at a time on a machine. The privacy and safety rules below apply to both tests.
+
+The rest of this file is for the one-shot test.
+
+# One-shot test
 
 Your job: find the local models available on this machine, run each one on the fixed prompt, observe how it behaves, grade it, and record the results. The models are already hosted. Starting, tuning or fixing servers is not your job.
 
@@ -22,7 +34,7 @@ This repository is public. Anything you commit can be read by anyone.
     npx playwright install chromium
     npm test
 
-Stop and report if a test fails. Nine skipped grader cases are normal when `fixtures/reference.html` is absent.
+Stop and report if a test fails.
 
 ## 2. Build the manifest
 
@@ -70,7 +82,7 @@ The trial is never recorded, whatever it scores. It also loads the model, so loa
 
     node run.js --models "<id>" --n 10 --internet <no|yes|unknown> --base-url <base_url> --out runs/<date>-<short-name>
 
-Add `--context <number>` if you know it. Keep the other settings at the standard in `README.md`; never tune them for one model.
+Add `--context <number>` if you know it. Keep the other settings at the standard in `ONE-SHOT.md`; never tune them for one model.
 
 Test each model in its default thinking mode. Test another mode only if the user asks, as a second run. Label it with `--thinking on` or `off` and switch it with `--extra`, whose content depends on the server. These are common forms; check the server's own documentation:
 
@@ -88,6 +100,7 @@ Read `summary.json` and `results.jsonl`, and look at every screenshot. Each line
 - `seconds`, `first_token_seconds`, `tokens`, `tokens_per_second`. The first token counts thinking, so also watch how long the visible answer took.
 - `thinking_chars`: how much visible thinking there was. Some servers hide it, so 0 does not prove there was none.
 - `finish`: `length` means the answer was cut off.
+- `parts`: history, diagram and page, each out of 100.
 - `checks`: each check from 0 to 1. `facts`: what the grader found, including script errors and the paragraph.
 - `error`: a failed request. This is a server problem, not a model score.
 
@@ -112,7 +125,7 @@ You are one reviewer with your own biases. If you are the model being tested, or
 
 ## 6. Record
 
-For each finished run:
+Put the truth and art marks in `runs/<run>/review.json` first, as `{"<answer name>": {"truth": 1, "art": 2}}`. Then, for each finished run:
 
     node records.js add runs/<run> --kind local --model "<id>" --as "<public_name>" --quant <quant> --hardware "<hardware>" --revision <revision>
 
@@ -121,7 +134,7 @@ Then write `results/observations/<run>.md`:
     # <public_name>, <date>
     Reviewer: <your model name>
     Setup: <server and version, quantisation, context length, hardware, internet>
-    Scores: build <mean ± margin>, facts <mean ± margin>, <n> graded, <n> errors, <n> cut off
+    Scores: history <mean ± margin>, diagram <mean ± margin>, page <mean ± margin>, <n> graded, <n> errors, <n> cut off
     Timings: <median seconds, first token, tokens per second, and the range>
     Review: truth, diagram, art, page <median of each, and the range>
     What it does well:
@@ -145,4 +158,4 @@ Exit 0 means upgrade, 10 keep, 11 unsure, 2 not comparable. Report the answer on
 
 ## 9. Report
 
-Finish with: models tested, skipped and failed, with reasons; the ranking by build score, saying which gaps are within the margin; the fastest model with a good score; anything surprising; and anything you doubt. Do not call a model better when the margins overlap.
+Finish with: models tested, skipped and failed, with reasons; each part's scores, saying which gaps are within the margin; the timings; anything surprising; and anything you doubt. Do not call a model better when the margins overlap.
