@@ -20,7 +20,7 @@ const out = a.out || path.join(__dirname, 'runs', 'snapshot-' + new Date().toISO
     fs.writeFileSync(path.join(out, `answer-${i}.txt`), text);
     const r = await grade(text, path.join(out, `answer-${i}.png`));
     rows.push({ model: a.model, sample: i, internet: a.internet, ...r });
-    console.log(`answer ${i + 1}: build ${r.build_score}, facts ${r.facts_score}; failed: ${Object.keys(r.checks).filter(k => r.checks[k] < 1).join(', ') || 'none'}`);
+    console.log(`answer ${i + 1}: ${Object.entries(r.parts).map(([k, v]) => `${k} ${v}`).join(', ')}; failed: ${Object.keys(r.checks).filter(k => r.checks[k] < 1).join(', ') || 'none'}`);
   }
   fs.writeFileSync(path.join(out, 'results.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
   const prompt = fs.readFileSync(path.join(__dirname, 'prompt.txt'), 'utf8').trim();
